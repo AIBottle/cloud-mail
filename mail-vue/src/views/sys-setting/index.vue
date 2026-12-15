@@ -178,11 +178,18 @@
                 </div>
               </div>
               <div class="setting-item">
-                <div><span>{{ setting.hasCfEmail ? $t('cloudflareEmailSending') : $t('resendToken') }}</span></div>
-                <div v-if="setting.hasCfEmail">
-                  <span>{{ $t('enabled') }}</span>
+                <div>
+                  <span>{{ setting.hasCfEmail ? $t('dualSend') : $t('resendToken') }}</span>
+                  <el-tooltip v-if="setting.hasCfEmail" effect="dark" :content="$t('cfVerifiedEmailsDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
                 </div>
-                <div v-else>
+                <div>
+                  <span v-if="setting.hasCfEmail" style="margin-right: 8px">{{ $t('cloudflareEmailSending') }}: {{ $t('enabled') }}</span>
+                  <el-button v-if="setting.hasCfEmail" class="opt-button" style="margin-top: 0" @click="openCfVerifiedForm" size="small"
+                             type="primary">
+                    <Icon icon="material-symbols:verified-rounded" width="16" height="16"/>
+                  </el-button>
                   <el-button class="opt-button" style="margin-top: 0" @click="openResendList" size="small"
                              type="primary">
                     <Icon icon="ic:round-list" width="18" height="18"/>
@@ -889,6 +896,22 @@ Authorization: &lt;secret&gt;</pre>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveBlackList">{{ $t('save') }}</el-button>
       </el-dialog>
+      <el-dialog v-model="cfVerifiedShow" class="forward-dialog">
+        <template #header>
+          <div class="forward-head">
+            <span class="forward-set-title">{{ $t('cfVerifiedEmails') }}</span>
+            <el-tooltip effect="dark" :content="$t('cfVerifiedEmailsDesc')">
+              <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+            </el-tooltip>
+          </div>
+        </template>
+        <el-form>
+          <el-form-item :label="t('cfVerifiedEmailsDesc')" label-position="top">
+            <el-input-tag v-model="cfVerifiedEmails" @add-tag="cfVerifiedAddTag"/>
+          </el-form-item>
+        </el-form>
+        <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveCfVerifiedEmails">{{ $t('save') }}</el-button>
+      </el-dialog>
       <el-dialog v-model="autoCleanShow" :title="t('autoClean')" class="forward-dialog" @closed="resetAutoClean">
         <el-form>
           <el-form-item :label="t('autoCleanDays')" label-position="top">
@@ -960,6 +983,8 @@ const userStore = useUserStore();
 const editTitleShow = ref(false)
 const resendTokenFormShow = ref(false)
 const blackFormShow = ref(false)
+const cfVerifiedShow = ref(false)
+const cfVerifiedEmails = ref([])
 const autoCleanShow = ref(false)
 const aiCodeFilterShow = ref(false)
 const turnstileShow = ref(false)
@@ -1639,6 +1664,29 @@ function openCut() {
 
 function openResendForm() {
   resendTokenFormShow.value = true
+}
+
+function openCfVerifiedForm() {
+  const list = setting.value.cfVerifiedEmails
+  cfVerifiedEmails.value = Array.isArray(list) ? [...list] : (list ? String(list).split(',').filter(Boolean) : [])
+  cfVerifiedShow.value = true
+}
+
+function cfVerifiedAddTag(val) {
+  const emails = Array.from(new Set(
+      val.split(/[,，]/).map(item => item.trim().toLowerCase()).filter(item => item)
+  ));
+  cfVerifiedEmails.value.splice(cfVerifiedEmails.value.length - 1, 1)
+  emails.forEach(email => {
+    if (isEmail(email) && !cfVerifiedEmails.value.includes(email)) {
+      cfVerifiedEmails.value.push(email)
+    }
+  })
+}
+
+function saveCfVerifiedEmails() {
+  editSetting({cfVerifiedEmails: cfVerifiedEmails.value}, true)
+  cfVerifiedShow.value = false
 }
 
 function openBlackListForm() {

@@ -25,6 +25,7 @@ const en = {
 	senderAccountNotExist: 'Sender email does not exist',
 	noResendToken: 'Resend API token not configured',
 	noSendProvider: 'Email sending service is not configured',
+	cfRecipientNotVerified: 'Recipient is not a verified Cloudflare destination address and Resend is not configured. Add the address to the verified list in settings or configure a Resend token',
 	sendEmailNotCurUser: 'Sender email does not belong to current user',
 	notExistEmailReply: 'Mail does not exist and cannot be replied to',
 	imageAttLimit: 'The maximum number of image attachments is 10',

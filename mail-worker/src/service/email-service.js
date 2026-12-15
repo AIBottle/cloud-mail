@@ -421,7 +421,7 @@ const emailService = {
 		ccEmail.forEach(address => takenAddress.add(address.toLowerCase()));
 		bccEmail = bccEmail.filter(address => !takenAddress.has(address.toLowerCase()));
 
-		const { resendTokens, r2Domain, send, domainList } = await settingService.query(c);
+		const { resendTokens, cfVerifiedEmails, r2Domain, send, domainList } = await settingService.query(c);
 
 		// 引用正文里的 /proxy?url= 还原成原始外链再发。
 		content = proxyService.restoreHtml(content);
@@ -556,7 +556,7 @@ const emailService = {
 
 		// sendParams 用于渠道请求，saveParams 保留保存记录所需的账号、权限和附件数据。
 		const context = {
-			separate, allInternal, useCloudflareEmail, resendToken, sendParams,
+			separate, allInternal, useCloudflareEmail, resendToken, cfVerifiedEmails: cfVerifiedEmails || [], sendParams,
 			saveParams: {
 				accountId, userId, name, subject, text, html,
 				sendEmail: accountRow.email,
@@ -567,12 +567,13 @@ const emailService = {
 			}
 		};
 
-		// 全部站内收件人走本地投递；存在站外收件人时优先 CF，其次 Resend。
+		// 全部站内收件人走本地投递；站外收件人双通道路由：
+		// CF 已验证名单内走 Cloudflare（免费），名单外走 Resend；无 CF 绑定时全走 Resend。
 		let deliveries;
 		if (allInternal) {
 			deliveries = this.sendInternal(c, context);
 		} else if (useCloudflareEmail) {
-			deliveries = this.sendCloudflare(c, context);
+			deliveries = this.sendDual(c, context);
 		} else {
 			deliveries = this.sendResend(c, context);
 		}
@@ -678,6 +679,87 @@ const emailService = {
 			}));
 		}
 		yield { emails };
+	},
+
+	// 判断 CF 是否因收件人未验证（免费档限制）拒绝发送。
+	isCfRecipientRestricted(error) {
+		const text = `${error?.code || ''} ${error?.message || error || ''}`;
+		return /E_RECIPIENT_PLAN_RESTRICTED|recipient.*(plan|verif|destination)|destination address|not.*verified/i.test(text);
+	},
+
+	// 双通道发送：已验证名单内走 CF，名单外走 Resend；CF 因未验证被拒时兜底改走 Resend。
+	async *sendDual(c, context) {
+		const { separate, resendToken, cfVerifiedEmails, sendParams, saveParams } = context;
+		const verified = new Set((cfVerifiedEmails || []).map(item => String(item).toLowerCase()));
+		const isVerified = address => verified.has(String(address).toLowerCase());
+
+		// 构造单渠道子上下文：收件人子集 + 对应发件记录字段。
+		const subContext = (group, viaCloudflare) => {
+			let { receiveEmail, ccEmail, bccEmail } = group;
+			// 拆分后某组可能没有主收件人：抄送升为主收件人；只有密送时主收件人填发件人自己，避免暴露密送。
+			if (receiveEmail.length === 0 && ccEmail.length > 0) {
+				receiveEmail = ccEmail;
+				ccEmail = [];
+			}
+			if (receiveEmail.length === 0) {
+				receiveEmail = [sendParams.accountEmail];
+			}
+			return {
+				separate: false,
+				resendToken,
+				sendParams: { ...sendParams, receiveEmail, ccEmail, bccEmail },
+				saveParams: { ...saveParams, ccEmail, bccEmail, useCloudflareEmail: viaCloudflare }
+			};
+		};
+
+		if (separate) {
+			// 分开发送逐人路由，失败即停（与原分开模式一致），已成功部分由入口汇总。
+			for (const address of sendParams.receiveEmail) {
+				const group = { receiveEmail: [address], ccEmail: [], bccEmail: [] };
+				const viaCloudflare = isVerified(address) || !resendToken;
+				try {
+					yield* viaCloudflare
+						? this.sendCloudflare(c, subContext(group, true))
+						: this.sendResend(c, subContext(group, false));
+				} catch (error) {
+					if (viaCloudflare && resendToken && this.isCfRecipientRestricted(error)) {
+						yield* this.sendResend(c, subContext(group, false));
+						continue;
+					}
+					yield { error: { message: viaCloudflare && this.isCfRecipientRestricted(error) ? t('cfRecipientNotVerified') : error.message } };
+					return;
+				}
+			}
+			return;
+		}
+
+		// 普通发送按角色拆分两组，混合收件人各走各的渠道，不重复投递。
+		const partition = list => ({
+			cf: list.filter(address => isVerified(address) || !resendToken),
+			resend: list.filter(address => !isVerified(address) && resendToken)
+		});
+		const to = partition(sendParams.receiveEmail);
+		const cc = partition(sendParams.ccEmail);
+		const bcc = partition(sendParams.bccEmail);
+		const cfGroup = { receiveEmail: to.cf, ccEmail: cc.cf, bccEmail: bcc.cf };
+		const resendGroup = { receiveEmail: to.resend, ccEmail: cc.resend, bccEmail: bcc.resend };
+		const hasAny = group => group.receiveEmail.length + group.ccEmail.length + group.bccEmail.length > 0;
+
+		if (hasAny(cfGroup)) {
+			try {
+				yield* this.sendCloudflare(c, subContext(cfGroup, true));
+			} catch (error) {
+				if (!this.isCfRecipientRestricted(error)) throw error;
+				if (!resendToken) throw new BizError(t('cfRecipientNotVerified'));
+				// 名单与 CF 实际验证状态不一致时兜底：CF 组并入 Resend 组一起发。
+				resendGroup.receiveEmail.push(...cfGroup.receiveEmail);
+				resendGroup.ccEmail.push(...cfGroup.ccEmail);
+				resendGroup.bccEmail.push(...cfGroup.bccEmail);
+			}
+		}
+		if (hasAny(resendGroup)) {
+			yield* this.sendResend(c, subContext(resendGroup, false));
+		}
 	},
 
 	// 三个渠道共用的发件记录保存：恢复正文图片 URL、保存附件并更新发送计数。

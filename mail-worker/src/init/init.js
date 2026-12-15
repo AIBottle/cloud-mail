@@ -16,7 +16,17 @@ const dbInit = {
 		await this.v3_4DB(c);
 		await this.v3_5DB(c);
 		await this.v3_6DB(c);
+		await this.v3_7DB(c);
 		await userService.initAdmin(c);
+	},
+
+	// 双通道发信：CF 已验证目标地址名单（逗号分隔），名单内走 Cloudflare，名单外走 Resend。
+	async v3_7DB(c) {
+		try {
+			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN cf_verified_emails TEXT NOT NULL DEFAULT '';`).run();
+		} catch (e) {
+			console.warn(`sql skip:${e.message}`);
+		}
 	},
 
 	async v3_6DB(c) {
@@ -353,6 +363,7 @@ const dbInit = {
 						register_verify INTEGER NOT NULL DEFAULT 1,
 						add_email_verify INTEGER NOT NULL DEFAULT 1,
 						resend_tokens TEXT NOT NULL DEFAULT '{}',
+						cf_verified_emails TEXT NOT NULL DEFAULT '',
 						send INTEGER NOT NULL DEFAULT 0,
 						r2_domain TEXT,
 						site_key TEXT,

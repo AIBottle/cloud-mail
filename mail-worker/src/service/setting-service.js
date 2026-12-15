@@ -72,6 +72,7 @@ const settingService = {
 		setting.loginVerifyCount ??= 1;
 
 		setting.emailPrefixFilter = setting.emailPrefixFilter.split(",").filter(Boolean);
+		setting.cfVerifiedEmails = (Array.isArray(setting.cfVerifiedEmails) ? setting.cfVerifiedEmails : String(setting.cfVerifiedEmails || '').split(',')).map(item => String(item).trim().toLowerCase()).filter(Boolean);
 		setting.autoRefresh = Number(setting.autoRefresh) === 1 ? 1 : 2; // 1 关闭，2 开启
 
 		c.set?.('setting', setting);
@@ -135,6 +136,12 @@ const settingService = {
 
 		if (Array.isArray(params.aiCodeFilter)) {
 			params.aiCodeFilter = params.aiCodeFilter + '';
+		}
+
+		if (Array.isArray(params.cfVerifiedEmails)) {
+			params.cfVerifiedEmails = [...new Set(params.cfVerifiedEmails.map(item => String(item).trim().toLowerCase()).filter(Boolean))] + '';
+		} else if (typeof params.cfVerifiedEmails === 'string') {
+			params.cfVerifiedEmails = [...new Set(params.cfVerifiedEmails.split(',').map(item => item.trim().toLowerCase()).filter(Boolean))] + '';
 		}
 
 		if (params.webhookUrl !== undefined) {
