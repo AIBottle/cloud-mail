@@ -24,6 +24,7 @@ export async function email(message, env, ctx) {
 			tgBotStatus,
 			forwardStatus,
 			forwardEmail,
+			forwardMap,
 			webhookStatus,
 			webhookUrl,
 			webhookRetry,
@@ -164,6 +165,20 @@ export async function email(message, env, ctx) {
 		// 有账号才推个人收件箱；无人收件（无 account / userId=0）只推全部邮件。
 		notifyMailWs(env, ctx, emailRow);
 
+		// 按地址映射转发：收件地址命中映射时只转映射目标（须为 CF 已验证地址），未命中走下方全局转发。
+		const mappedTargets = matchForwardMap(forwardMap, message.to);
+		let forwardedByMap = false;
+		if (forwardStatus === settingConst.forwardStatus.OPEN && mappedTargets.length > 0) {
+			forwardedByMap = true;
+			await Promise.all(mappedTargets.map(async target => {
+				try {
+					await message.forward(target);
+				} catch (e) {
+					console.error(`映射转发 ${message.to} -> ${target} 失败：`, e);
+				}
+			}));
+		}
+
 		if (ruleType === settingConst.ruleType.RULE) {
 			if (!emailService.matchForwardRule({
 				ruleEmail,
@@ -179,7 +194,7 @@ export async function email(message, env, ctx) {
 		}
 
 		//转发到其他邮箱
-		if (forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {
+		if (!forwardedByMap && forwardStatus === settingConst.forwardStatus.OPEN && forwardEmail) {
 
 			const emails = forwardEmail.split(',');
 
@@ -232,4 +247,22 @@ function checkBlock(blackSubjectStr, blackContentStr, blackFromStr, email) {
 
 	return false
 
+}
+
+// 转发映射格式：每行 源地址=目标1,目标2，如 a@273643.xyz=a@icloud.com
+// 精确匹配收件地址，未命中时再按基础地址匹配（a+tag@域名 命中 a@域名 的映射）。
+function matchForwardMap(forwardMap, toAddress) {
+	if (!forwardMap || !toAddress) return [];
+	const map = new Map();
+	for (const line of String(forwardMap).split('\n')) {
+		const idx = line.indexOf('=');
+		if (idx <= 0) continue;
+		const source = line.slice(0, idx).trim().toLowerCase();
+		const targets = line.slice(idx + 1).split(',').map(item => item.trim()).filter(Boolean);
+		if (source && targets.length > 0) map.set(source, targets);
+	}
+	const exact = map.get(String(toAddress).toLowerCase());
+	if (exact) return exact;
+	const base = emailUtils.getBaseEmail(toAddress);
+	return (base && map.get(base.toLowerCase())) || [];
 }

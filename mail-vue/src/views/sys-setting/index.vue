@@ -651,6 +651,9 @@
         <div class="forward-set-body">
           <el-input-tag tag-type="warning" :placeholder="$t('otherEmailInputDesc')" v-model="forwardEmail"
                         @add-tag="emailAddTag"></el-input-tag>
+          <div style="margin: 16px 0 8px;">{{ $t('forwardMap') }}</div>
+          <el-input type="textarea" :rows="5" :placeholder="$t('forwardMapPlaceholder')" v-model="forwardMap"/>
+          <div style="margin-top: 8px; font-size: 12px; opacity: .7;">{{ $t('forwardMapDesc') }}</div>
         </div>
         <template #footer>
           <div class="dialog-footer">
@@ -1078,6 +1081,7 @@ const customDomain = ref('')
 const tgBotStatus = ref(0)
 const tgBotToken = ref('')
 const forwardEmail = ref([])
+const forwardMap = ref('')
 const forwardStatus = ref(0)
 const webhookUrl = ref('')
 const webhookStatus = ref(1)
@@ -1291,6 +1295,7 @@ function openThirdEmailSetting() {
     const list = setting.value.forwardEmail.split(',')
     forwardEmail.value.push(...list)
   }
+  forwardMap.value = setting.value.forwardMap || ''
   thirdEmailShow.value = true
 }
 
@@ -1412,7 +1417,8 @@ function tgBotSave() {
 function forwardEmailSave() {
   const form = {
     forwardStatus: forwardStatus.value,
-    forwardEmail: forwardEmail.value + ''
+    forwardEmail: forwardEmail.value + '',
+    forwardMap: forwardMap.value
   }
   editSetting(form)
 }

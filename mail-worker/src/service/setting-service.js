@@ -144,6 +144,10 @@ const settingService = {
 			params.cfVerifiedEmails = [...new Set(params.cfVerifiedEmails.split(',').map(item => item.trim().toLowerCase()).filter(Boolean))] + '';
 		}
 
+		if (typeof params.forwardMap === 'string') {
+			params.forwardMap = params.forwardMap.split('\n').map(line => line.trim()).filter(Boolean).join('\n');
+		}
+
 		if (params.webhookUrl !== undefined) {
 			params.webhookUrl = domainUtils.toOssDomain(params.webhookUrl) || '';
 		}

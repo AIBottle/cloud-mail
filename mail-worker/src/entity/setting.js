@@ -22,6 +22,7 @@ export const setting = sqliteTable('setting', {
 	tgChatId: text('tg_chat_id').default('').notNull(),
 	tgBotStatus: integer('tg_bot_status').default(1).notNull(),
 	forwardEmail: text('forward_email').default('').notNull(),
+	forwardMap: text('forward_map').default('').notNull(),
 	forwardStatus: integer('forward_status').default(1).notNull(),
 	ruleEmail: text('rule_email').default('').notNull(),
 	ruleType: integer('rule_type').default(0).notNull(),

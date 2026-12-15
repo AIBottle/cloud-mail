@@ -23,7 +23,10 @@ const dbInit = {
 	// 双通道发信：CF 已验证目标地址名单（逗号分隔），名单内走 Cloudflare，名单外走 Resend。
 	async v3_7DB(c) {
 		try {
-			await c.env.db.prepare(`ALTER TABLE setting ADD COLUMN cf_verified_emails TEXT NOT NULL DEFAULT '';`).run();
+			await c.env.db.batch([
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN cf_verified_emails TEXT NOT NULL DEFAULT '';`),
+				c.env.db.prepare(`ALTER TABLE setting ADD COLUMN forward_map TEXT NOT NULL DEFAULT '';`)
+			]);
 		} catch (e) {
 			console.warn(`sql skip:${e.message}`);
 		}
@@ -374,6 +377,7 @@ const dbInit = {
 						tg_chat_id TEXT NOT NULL DEFAULT '',
 						tg_bot_status INTEGER NOT NULL DEFAULT 1,
 						forward_email TEXT NOT NULL DEFAULT '',
+						forward_map TEXT NOT NULL DEFAULT '',
 						forward_status INTEGER NOT NULL DEFAULT 1,
 						rule_email TEXT NOT NULL DEFAULT '',
 						rule_type INTEGER NOT NULL DEFAULT 0,
