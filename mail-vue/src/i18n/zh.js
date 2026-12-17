@@ -232,7 +232,7 @@ const zh = {
     otherEmailInputDesc: '多个邮箱用, 分开',
     forwardMap: '按地址转发映射',
     forwardMapDesc: '每行一条：源地址=目标邮箱，多个目标用逗号分隔。命中映射的邮件只转到映射目标，未命中的走上面的全局转发。目标邮箱需先在 Cloudflare 验证。',
-    forwardMapPlaceholder: 'a@273643.xyz=a@icloud.com\nb@273643.xyz=b@example.com,c@example.com',
+    forwardMapPlaceholder: 'a{\'@\'}273643.xyz=a{\'@\'}icloud.com\nb{\'@\'}273643.xyz=b{\'@\'}example.com,c{\'@\'}example.com',
     forwardingRulesDesc: '规则转发只转发所选用户收到的邮件',
     ruleUsersInputDesc: '用户邮箱，多个用, 分开',
     ruleEmailsInputDesc: '多个邮箱用, 分开',
